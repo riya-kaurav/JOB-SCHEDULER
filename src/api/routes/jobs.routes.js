@@ -1,57 +1,146 @@
-import { createJobHandler,
-  getJobsHandler,
-  getJobByIdHandler,
-  cancelJobHandler,
-  getDeadLetterJobsHandler,
-  retryJobHandler
- } from '../controllers/jobs.controller.js';
- import authMiddleware from '../../middlewares/auth.middleware.js';
- import { rateLimitMiddleware } from '../../middlewares/rateLimit.middleware.js';
+import { z } from 'zod';
+import {
+  createJobHandler, getJobsHandler, getJobByIdHandler,
+  cancelJobHandler, getDeadLetterJobsHandler, retryJobHandler
+} from '../controllers/jobs.controller.js';
+import authMiddleware from '../../middlewares/auth.middleware.js';
+import { rateLimitMiddleware } from '../../middlewares/rateLimit.middleware.js';
+
+const securitySchemes = [{ bearerAuth: [] }, { apiKey: [] }];
+
+const jobSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: z.string(),
+  payload: z.any().nullable(),
+  priority: z.number().int(),
+  scheduled_at: z.string().nullable(),
+  status: z.enum(['PENDING', 'COMPLETED', 'FAILED', 'DEAD', 'CANCELLED']),
+  created_at: z.string(),
+});
+
+const jobWithExecutions = jobSchema.extend({
+  executions: z.array(z.object({
+    attempt: z.number(),
+    status: z.string(),
+    error: z.string().nullable(),
+    duration_ms: z.number().nullable(),
+    executed_at: z.string(),
+  })),
+});
+
+const errorResponse = z.object({ message: z.string() }).or(
+  z.object({ success: z.literal(false), message: z.string() })
+);
 
 async function jobsRoutes(fastify, _options) {
-  fastify.post(
-    '/jobs',
-    { preHandler: [authMiddleware, rateLimitMiddleware] },
-    createJobHandler
-  );
+  fastify.post('/jobs', {
+    preHandler: [authMiddleware, rateLimitMiddleware],
+    schema: {
+      tags: ['Jobs'],
+      summary: 'Create a new job',
+      security: securitySchemes,
+      body: z.object({
+        name: z.string().min(1),
+        type: z.string().min(1),
+        payload: z.any().optional(),
+        priority: z.number().int().min(1).max(3).optional().default(2),
+        scheduled_at: z.string().datetime().optional(),
+      }),
+      response: {
+        201: z.object({ success: z.literal(true), data: jobSchema }),
+        400: z.object({ success: z.literal(false), errors: z.array(z.any()) }),
+        500: errorResponse,
+      },
+    },
+  }, createJobHandler);
 
-  // List jobs
-  fastify.get(
-    "/jobs",
-    { preHandler: authMiddleware },
-    getJobsHandler
-  );
+  fastify.get('/jobs', {
+    preHandler: authMiddleware,
+    schema: {
+      tags: ['Jobs'],
+      summary: 'List jobs (paginated)',
+      security: securitySchemes,
+      querystring: z.object({
+        page: z.coerce.number().int().min(1).optional(),
+        limit: z.coerce.number().int().min(1).optional(),
+        status: z.enum(['PENDING', 'COMPLETED', 'FAILED', 'DEAD', 'CANCELLED']).optional(),
+      }),
+      response: {
+        200: z.object({
+          success: z.literal(true),
+          data: z.array(jobSchema),
+          meta: z.object({ total: z.number(), page: z.number(), limit: z.number() }),
+        }),
+      },
+    },
+  }, getJobsHandler);
 
-  // Dead letter jobs
-  fastify.get(
-    "/jobs/dead-letter",
-    { preHandler: authMiddleware},
-    getDeadLetterJobsHandler
-  );
+  fastify.get('/jobs/dead-letter', {
+    preHandler: authMiddleware,
+    schema: {
+      tags: ['Jobs'],
+      summary: 'List dead-letter jobs (admin only)',
+      security: securitySchemes,
+      querystring: z.object({
+        page: z.coerce.number().int().min(1).optional(),
+        limit: z.coerce.number().int().min(1).optional(),
+      }),
+      response: {
+        200: z.object({
+          success: z.literal(true),
+          data: z.array(jobSchema),
+          pagination: z.object({
+            total: z.number(), page: z.number(), limit: z.number(), totalPages: z.number(),
+          }),
+        }),
+        403: z.object({ success: z.literal(false), message: z.string() }),
+      },
+    },
+  }, getDeadLetterJobsHandler);
 
+  fastify.get('/jobs/:id', {
+    preHandler: authMiddleware,
+    schema: {
+      tags: ['Jobs'],
+      summary: 'Get job by id, including execution history',
+      security: securitySchemes,
+      params: z.object({ id: z.string() }),
+      response: {
+        200: z.object({ success: z.literal(true), data: jobWithExecutions }),
+        404: z.object({ message: z.string() }),
+      },
+    },
+  }, getJobByIdHandler);
 
-  // Job detail
-  fastify.get(
-    "/jobs/:id",
-    { preHandler: authMiddleware },
-    getJobByIdHandler
-  );
-   
-  // Retry job
+  fastify.post('/jobs/:id/retry', {
+    preHandler: authMiddleware,
+    schema: {
+      tags: ['Jobs'],
+      summary: 'Retry a DEAD job',
+      security: securitySchemes,
+      params: z.object({ id: z.string() }),
+      response: {
+        200: z.object({ success: z.literal(true), data: jobSchema }),
+        400: z.object({ success: z.literal(false), message: z.string() }),
+        404: z.object({ success: z.literal(false), message: z.string() }),
+      },
+    },
+  }, retryJobHandler);
 
-  fastify.post(
-    "/jobs/:id/retry",
-    { preHandler: authMiddleware },
-    retryJobHandler
-  );
-  
-  // Cancel job
-  fastify.delete(
-    "/jobs/:id",
-    { preHandler: authMiddleware },
-    cancelJobHandler
-  );
-
+  fastify.delete('/jobs/:id', {
+    preHandler: authMiddleware,
+    schema: {
+      tags: ['Jobs'],
+      summary: 'Cancel a PENDING job',
+      security: securitySchemes,
+      params: z.object({ id: z.string() }),
+      response: {
+        200: z.object({ success: z.literal(true), message: z.string(), data: jobSchema }),
+        404: z.object({ success: z.literal(false), message: z.string() }),
+      },
+    },
+  }, cancelJobHandler);
 }
 
 export default jobsRoutes;

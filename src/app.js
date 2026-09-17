@@ -13,6 +13,12 @@ import schedulesRoutes from './api/routes/schedule.routes.js';
 import {jobQueue} from './services/queue.service.js';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
+import {
+  serializerCompiler,
+  validatorCompiler,
+  jsonSchemaTransform,
+} from 'fastify-type-provider-zod';
+
 
 export function buildApp({ testMode = false} = {}) {
 const fastify = Fastify({ 
@@ -22,6 +28,9 @@ const fastify = Fastify({
 
 fastify.decorate('redis', redis)
 fastify.decorate('db', pool)
+
+fastify.setValidatorCompiler(validatorCompiler);
+fastify.setSerializerCompiler(serializerCompiler);
 
 // Health check end point with detailed service status
 fastify.get('/health', async (request, reply) => {
@@ -135,22 +144,16 @@ fastify.register(fastifyJwt, {
     info: {
       title: 'Distributed Job Scheduler',
       description: 'Multi-tenant distributed job scheduling system',
-      version: '1.0.0'
+      version: '1.0.0',
     },
     components: {
       securitySchemes: {
-        bearerAuth: {
-          type: 'http',
-          scheme: 'bearer'
-        },
-        apiKey: {
-          type: 'apiKey',
-          in: 'header',
-          name: 'x-api-key'
-        }
-      }
-    }
-  }
+        bearerAuth: { type: 'http', scheme: 'bearer' },
+        apiKey: { type: 'apiKey', in: 'header', name: 'x-api-key' },
+      },
+    },
+  },
+  transform: jsonSchemaTransform,  // <-- this line is the key addition
 });
 
 fastify.register(swaggerUi, {

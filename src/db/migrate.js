@@ -5,6 +5,10 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+import dotenv from 'dotenv';
+dotenv.config();
+
+
 const { Pool } = pg;
 
 const pool = new Pool({
