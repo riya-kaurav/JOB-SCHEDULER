@@ -5,6 +5,7 @@ import Fastify from 'fastify';
 import authRoutes from './api/routes/auth.routes.js';
 import fastifyJwt from '@fastify/jwt';
 import logger from './utils/logger.js';
+import { metricsAuth } from './middlewares/metrics.middleware.js';
 import crypto from 'crypto';
 import  redis from './cache/redis.js';
 import jobsRoutes from './api/routes/jobs.routes.js';
@@ -93,7 +94,7 @@ fastify.get('/health', async (request, reply) => {
 });
 
 // Metrics endpoint for monitoring
-fastify.get('/metrics', async (request, reply) => {
+fastify.get('/metrics', { onRequest: metricsAuth }, async (request, reply) => {
   try {
     const [dbResult, queueCounts] = await Promise.all([
       pool.query(`
