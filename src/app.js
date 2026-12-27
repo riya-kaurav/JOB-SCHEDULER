@@ -1,5 +1,4 @@
-import dotenv from 'dotenv';
-dotenv.config();
+import 'dotenv/config';
 
 import Fastify from 'fastify';
 import authRoutes from './api/routes/auth.routes.js';
