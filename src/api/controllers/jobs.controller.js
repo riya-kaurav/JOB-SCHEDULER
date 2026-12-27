@@ -213,6 +213,14 @@ export const cancelJobHandler = async (request, reply) => {
       });
     }
 
+    // Best effort: the worker's claim is the safety net
+    try {
+      const removed = await jobQueue.remove(jobId);
+      if (!removed) request.log.warn({ jobId }, 'Cancelled job is locked in the queue');
+    } catch (err) {
+      request.log.warn({ err, jobId }, 'Could not remove cancelled job');
+    }
+
     return reply.send({
       success: true,
       message: "Job cancelled successfully",

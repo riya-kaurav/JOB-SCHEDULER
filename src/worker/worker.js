@@ -4,6 +4,7 @@ import pool from "../db/index.js";
 
 import { emailHandler } from "./handlers/email.handler.js";
 import { reportHandler } from "./handlers/report.handler.js";
+import { claimJob } from "./claim.js";
 import { startScheduler } from "./scheduler.js";
 
 const handlers = {
@@ -26,10 +27,7 @@ const worker = new Worker(
 
     try {
       // RUNNING
-      await pool.query(
-        `UPDATE jobs SET status = $1 WHERE id = $2`,
-        ["RUNNING", jobId]
-      );
+      if (!(await claimJob(jobId))) return; // cancelled: skip
 
       await handler(job);
 
