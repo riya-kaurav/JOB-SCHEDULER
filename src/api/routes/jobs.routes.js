@@ -8,15 +8,21 @@ import { rateLimitMiddleware } from '../../middlewares/rateLimit.middleware.js';
 
 const securitySchemes = [{ bearerAuth: [] }, { apiKey: [] }];
 
+// DB gives Date objects; the API sends ISO strings
+const isoDate = z.codec(z.iso.datetime(), z.date(), {
+  decode: (s) => new Date(s),
+  encode: (d) => d.toISOString(),
+});
+
 const jobSchema = z.object({
   id: z.string(),
   name: z.string(),
   type: z.string(),
   payload: z.any().nullable(),
   priority: z.number().int(),
-  scheduled_at: z.string().nullable(),
+  scheduled_at: isoDate.nullable(),
   status: z.enum(['PENDING', 'COMPLETED', 'FAILED', 'DEAD', 'CANCELLED']),
-  created_at: z.string(),
+  created_at: isoDate,
 });
 
 const jobWithExecutions = jobSchema.extend({
@@ -25,7 +31,7 @@ const jobWithExecutions = jobSchema.extend({
     status: z.string(),
     error: z.string().nullable(),
     duration_ms: z.number().nullable(),
-    executed_at: z.string(),
+    executed_at: isoDate,
   })),
 });
 
