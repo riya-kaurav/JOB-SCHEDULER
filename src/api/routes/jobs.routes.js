@@ -114,7 +114,7 @@ async function jobsRoutes(fastify, _options) {
       tags: ['Jobs'],
       summary: 'Get job by id, including execution history',
       security: securitySchemes,
-      params: z.object({ id: z.string() }),
+      params: z.object({ id: z.uuid() }),
       response: {
         200: z.object({ success: z.literal(true), data: jobWithExecutions }),
         404: z.object({ message: z.string() }),
@@ -128,10 +128,10 @@ async function jobsRoutes(fastify, _options) {
       tags: ['Jobs'],
       summary: 'Retry a DEAD job',
       security: securitySchemes,
-      params: z.object({ id: z.string() }),
+      params: z.object({ id: z.uuid() }),
       response: {
         200: z.object({ success: z.literal(true), data: jobSchema }),
-        400: z.object({ success: z.literal(false), message: z.string() }),
+        400: z.object({ success: z.literal(false), message: z.string().optional(), errors: z.array(z.any()).optional() }),
         403: z.object({ success: z.literal(false), message: z.string() }),
         404: z.object({ success: z.literal(false), message: z.string() }),
       },
@@ -144,7 +144,7 @@ async function jobsRoutes(fastify, _options) {
       tags: ['Jobs'],
       summary: 'Cancel a PENDING job',
       security: securitySchemes,
-      params: z.object({ id: z.string() }),
+      params: z.object({ id: z.uuid() }),
       response: {
         200: z.object({ success: z.literal(true), message: z.string(), data: jobSchema }),
         404: z.object({ success: z.literal(false), message: z.string() }),

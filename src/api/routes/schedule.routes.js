@@ -4,6 +4,7 @@ import {
   updateSchedule
 } from '../controllers/schedule.controller.js';
 
+import { z } from 'zod';
 import authMiddleware from '../../middlewares/auth.middleware.js';
 
 async function schedulesRoutes(fastify, _options) {
@@ -25,7 +26,7 @@ async function schedulesRoutes(fastify, _options) {
   // Update schedule
   fastify.patch(
     '/api/v1/schedules/:id',
-    { onRequest: authMiddleware },
+    { onRequest: authMiddleware, schema: { params: z.object({ id: z.uuid() }) } },
     updateSchedule
   );
 }

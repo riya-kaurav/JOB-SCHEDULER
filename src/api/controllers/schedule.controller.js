@@ -62,7 +62,7 @@ export async function createSchedule(request, reply) {
     if (error instanceof z.ZodError) {
       return reply.code(400).send({
         success: false,
-        errors: error.errors
+        errors: error.issues
       });
     }
 
@@ -197,7 +197,7 @@ export async function updateSchedule(request, reply) {
     if (error instanceof z.ZodError) {
       return reply.code(400).send({
         success: false,
-        errors: error.errors
+        errors: error.issues
       });
     }
 
