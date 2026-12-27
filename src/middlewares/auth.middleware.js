@@ -63,6 +63,7 @@ async function authMiddleware(request, reply) {
         //      request.tenantId = tenantId
         //      request.role = role
         const decoded = await request.jwtVerify();
+        if (decoded.type !== 'access') throw new Error('Not an access token');
 
         request.userId = decoded.userId;
         request.tenantId = decoded.tenantId;

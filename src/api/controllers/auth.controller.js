@@ -2,7 +2,7 @@ import { z } from 'zod';
 import bcrypt from 'bcrypt';
 import pool  from '../../db/index.js';
 import crypto from 'crypto';
-import { error } from 'console';
+import { issueTokens, revoke } from '../../utils/tokens.js';
 
 const registerSchema = z.object({
   tenantName: z.string().min(3),
@@ -126,13 +126,7 @@ export async function loginHandler(request , reply) {
       role : user.role,
     };
 
-    const accessToken = request.server.jwt.sign(payload, {
-      expiresIn: process.env.JWT_EXPIRES_IN || '15m',
-    });
-
-    const refreshToken = request.server.jwt.sign(payload, {
-      expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
-    });
+    const { accessToken, refreshToken } = issueTokens(request.server.jwt, payload);
 
     return reply.status(200).send({
       accessToken,
@@ -215,24 +209,11 @@ export async function logoutHandler(request, reply) {
   }
 
   try {
-    //  1. Verify token (IMPORTANT)
     const decoded = request.server.jwt.verify(refreshToken);
-
-    //  2. Calculate TTL
-    const exp = decoded.exp;
-    const now = Math.floor(Date.now() / 1000);
-    const ttl = exp - now;
-
-    if (ttl <= 0) {
-      return reply.code(400).send({
-        error: 'Token already expired'
-      });
+    if (decoded.type !== 'refresh') {
+      return reply.code(401).send({ error: 'Invalid or expired refresh token' });
     }
-
-    // 3. Store in Redis blacklist
-    const key = `blacklist:${refreshToken}`;
-
-    await request.server.redis.set(key, 'true', 'EX', ttl);
+    await revoke(request.server.redis, decoded);
 
     //  4. Success response
     return reply.code(200).send({
@@ -256,46 +237,16 @@ export async function refreshHandler(request, reply) {
   }
 
   try {
-    //  1. Check if token is blacklisted
-    const isBlacklisted = await request.server.redis.get(
-      `blacklist:${refreshToken}`
-    );
-
-    if (isBlacklisted) {
-      return reply.code(401).send({
-        error: 'Token is blacklisted'
-      });
-    }
-
-    //  2. Verify token
     const decoded = request.server.jwt.verify(refreshToken);
 
-    const { userId, tenantId, role, exp } = decoded;
-
-    // 3. Calculate TTL for old token
-    const now = Math.floor(Date.now() / 1000);
-    const ttl = exp - now;
-
-    if (ttl > 0) {
-      //  4. Blacklist old refresh token
-      await request.server.redis.set(
-        `blacklist:${refreshToken}`,
-        'true',
-        'EX',
-        ttl
-      );
+    // only a refresh token, and only its first use
+    if (decoded.type !== 'refresh' || !(await revoke(request.server.redis, decoded))) {
+      return reply.code(401).send({ error: 'Invalid or expired refresh token' });
     }
 
-    //  5. Generate new tokens
-    const payload = { userId, tenantId, role };
-
-    const newAccessToken = request.server.jwt.sign(payload, {
-      expiresIn: process.env.JWT_EXPIRES_IN || '15m',
-    });
-
-    const newRefreshToken = request.server.jwt.sign(payload, {
-      expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
-    });
+    const { userId, tenantId, role } = decoded;
+    const { accessToken: newAccessToken, refreshToken: newRefreshToken } =
+      issueTokens(request.server.jwt, { userId, tenantId, role });
 
     //  6. Return new tokens
     return reply.send({
