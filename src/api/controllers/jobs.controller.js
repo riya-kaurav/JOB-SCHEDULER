@@ -290,6 +290,10 @@ export async function retryJobHandler(request, reply) {
     const { id } = request.params;
     const { tenantId } = request;
 
+    if (request.role !== 'ADMIN') {
+      return reply.code(403).send({ success: false, message: 'Admin access required' });
+    }
+
     // 1. Fetch job
     const result = await request.server.db.query(
       `SELECT ${JOB_COLUMNS}, tenant_id

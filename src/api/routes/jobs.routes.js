@@ -132,6 +132,7 @@ async function jobsRoutes(fastify, _options) {
       response: {
         200: z.object({ success: z.literal(true), data: jobSchema }),
         400: z.object({ success: z.literal(false), message: z.string() }),
+        403: z.object({ success: z.literal(false), message: z.string() }),
         404: z.object({ success: z.literal(false), message: z.string() }),
       },
     },
