@@ -32,6 +32,18 @@ fastify.decorate('db', pool)
 fastify.setValidatorCompiler(validatorCompiler);
 fastify.setSerializerCompiler(serializerCompiler);
 
+// One shape for every client error (4xx)
+fastify.setErrorHandler((error, request, reply) => {
+  const status = error.statusCode ?? 500;
+  if (status >= 500) return reply.send(error); // Fastify's default handling
+
+  const errors = error.validation
+    ? error.validation.map((v) => ({ path: v.instancePath, message: v.message }))
+    : [{ path: '', message: error.message }];
+
+  return reply.code(status).send({ success: false, errors });
+});
+
 // Health check end point with detailed service status
 fastify.get('/health', async (request, reply) => {
   const services = {

@@ -41,7 +41,8 @@ const errorResponse = z.object({ message: z.string() }).or(
 
 async function jobsRoutes(fastify, _options) {
   fastify.post('/jobs', {
-    preHandler: [authMiddleware, rateLimitMiddleware],
+    onRequest: authMiddleware,
+    preHandler: rateLimitMiddleware,
     schema: {
       tags: ['Jobs'],
       summary: 'Create a new job',
@@ -62,7 +63,7 @@ async function jobsRoutes(fastify, _options) {
   }, createJobHandler);
 
   fastify.get('/jobs', {
-    preHandler: authMiddleware,
+    onRequest: authMiddleware,
     schema: {
       tags: ['Jobs'],
       summary: 'List jobs (paginated)',
@@ -83,7 +84,7 @@ async function jobsRoutes(fastify, _options) {
   }, getJobsHandler);
 
   fastify.get('/jobs/dead-letter', {
-    preHandler: authMiddleware,
+    onRequest: authMiddleware,
     schema: {
       tags: ['Jobs'],
       summary: 'List dead-letter jobs (admin only)',
@@ -106,7 +107,7 @@ async function jobsRoutes(fastify, _options) {
   }, getDeadLetterJobsHandler);
 
   fastify.get('/jobs/:id', {
-    preHandler: authMiddleware,
+    onRequest: authMiddleware,
     schema: {
       tags: ['Jobs'],
       summary: 'Get job by id, including execution history',
@@ -120,7 +121,7 @@ async function jobsRoutes(fastify, _options) {
   }, getJobByIdHandler);
 
   fastify.post('/jobs/:id/retry', {
-    preHandler: authMiddleware,
+    onRequest: authMiddleware,
     schema: {
       tags: ['Jobs'],
       summary: 'Retry a DEAD job',
@@ -135,7 +136,7 @@ async function jobsRoutes(fastify, _options) {
   }, retryJobHandler);
 
   fastify.delete('/jobs/:id', {
-    preHandler: authMiddleware,
+    onRequest: authMiddleware,
     schema: {
       tags: ['Jobs'],
       summary: 'Cancel a PENDING job',

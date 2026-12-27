@@ -11,21 +11,21 @@ async function schedulesRoutes(fastify, _options) {
   // Create schedule
   fastify.post(
     '/api/v1/schedules',
-    { preHandler: [authMiddleware] },
+    { onRequest: authMiddleware },
     createSchedule
   );
 
   // List schedules
   fastify.get(
     '/api/v1/schedules',
-    { preHandler: [authMiddleware] },
+    { onRequest: authMiddleware },
     listSchedules
   );
 
   // Update schedule
   fastify.patch(
     '/api/v1/schedules/:id',
-    { preHandler: [authMiddleware] },
+    { onRequest: authMiddleware },
     updateSchedule
   );
 }
