@@ -72,12 +72,14 @@ export async function processJob(job, bullToken) {
       ]
     );
 
-    // TEMP FAILED
+    // DEAD if no retry is left, written while we still hold the lease
+    const final = error instanceof UnrecoverableError
+      || job.attemptsMade + 1 >= job.opts?.attempts;
     await pool.query(
       `UPDATE jobs 
        SET retry_count = retry_count + 1, status = $1, locked_until = NULL, lock_token = NULL 
        WHERE id = $2 AND lock_token = $3`,
-      ["FAILED", jobId, leaseToken]
+      [final ? "DEAD" : "FAILED", jobId, leaseToken]
     );
 
     console.error(
