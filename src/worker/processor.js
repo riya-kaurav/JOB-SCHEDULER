@@ -1,18 +1,35 @@
-import { UnrecoverableError } from 'bullmq';
+import { setInterval, clearInterval } from 'node:timers';
+import { UnrecoverableError, DelayedError } from 'bullmq';
 import pool from '../db/index.js';
 import { handlers } from './handlers/index.js';
-import { claimJob } from './claim.js';
+import { claimJob, renewLease, LEASE_MS } from './claim.js';
 
-export async function processJob(job) {
+// Claim refused: skip finished jobs, postpone everything else
+async function skipOrDelay(job, jobId, bullToken) {
+  const { rows } = await pool.query('SELECT status, locked_until FROM jobs WHERE id = $1', [jobId]);
+  const row = rows[0];
+  if (!row || ['CANCELLED', 'COMPLETED', 'DEAD'].includes(row.status)) return;
+  const until = row.locked_until?.getTime() ?? Date.now();
+  await job.moveToDelayed(until + 1000, bullToken);
+  throw new DelayedError();
+}
+
+export async function processJob(job, bullToken) {
   console.log("Processing job:", job.name, job.data);
 
   const handler = handlers[job.name];
   const jobId = job.data.dbJobId;
   const startTime = Date.now();
 
+  const leaseToken = await claimJob(jobId);
+  if (!leaseToken) return skipOrDelay(job, jobId, bullToken);
+
+  // Heartbeat: keep the lease while the handler runs
+  const heartbeat = setInterval(() => {
+    renewLease(jobId, leaseToken).catch((e) => console.error('Lease renewal failed:', e.message));
+  }, LEASE_MS / 3);
+
   try {
-    // RUNNING
-    if (!(await claimJob(jobId))) return; // cancelled: skip
 
     if (!handler) {
       throw new UnrecoverableError(`No handler for job type: ${job.name}`);
@@ -32,9 +49,9 @@ export async function processJob(job) {
     // COMPLETED
     await pool.query(
       `UPDATE jobs 
-       SET status = $1, completed_at = NOW() 
-       WHERE id = $2`,
-      ["COMPLETED", jobId]
+       SET status = $1, completed_at = NOW(), locked_until = NULL, lock_token = NULL 
+       WHERE id = $2 AND lock_token = $3`,
+      ["COMPLETED", jobId, leaseToken]
     );
 
   } catch (error) {
@@ -57,9 +74,9 @@ export async function processJob(job) {
     // TEMP FAILED
     await pool.query(
       `UPDATE jobs 
-       SET retry_count = retry_count + 1, status = $1 
-       WHERE id = $2`,
-      ["FAILED", jobId]
+       SET retry_count = retry_count + 1, status = $1, locked_until = NULL, lock_token = NULL 
+       WHERE id = $2 AND lock_token = $3`,
+      ["FAILED", jobId, leaseToken]
     );
 
     console.error(
@@ -68,6 +85,8 @@ export async function processJob(job) {
     );
 
     throw error; // let BullMQ retry
+  } finally {
+    clearInterval(heartbeat);
   }
 }
 
