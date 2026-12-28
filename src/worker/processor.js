@@ -1,3 +1,4 @@
+import { jobLogger } from '../utils/job-logger.js';
 import { runWithTimeout } from './timeout.js';
 import { setInterval, clearInterval } from 'node:timers';
 import { UnrecoverableError, DelayedError } from 'bullmq';
@@ -16,7 +17,8 @@ async function skipOrDelay(job, jobId, bullToken) {
 }
 
 export async function processJob(job, bullToken) {
-  console.log("Processing job:", job.name, job.data);
+  const log = jobLogger(job);
+  log.info({ type: job.name }, 'Processing job');
 
   const handler = handlers[job.name];
   const jobId = job.data.dbJobId;
@@ -30,7 +32,7 @@ export async function processJob(job, bullToken) {
   const heartbeat = setInterval(() => {
     renewLease(jobId, leaseToken).then((ok) => {
       if (!ok) lease.abort(new Error('Lease lost'));
-    }).catch((e) => console.error('Lease renewal failed:', e.message));
+    }).catch((e) => log.error({ err: e }, 'Lease renewal failed'));
   }, LEASE_MS / 3);
 
   try {
@@ -85,10 +87,7 @@ export async function processJob(job, bullToken) {
       [final ? "DEAD" : "FAILED", jobId, leaseToken]
     );
 
-    console.error(
-      `Job ${jobId} failed (attempt ${job.attemptsMade + 1}):`,
-      error.message
-    );
+    log.error({ err: error, attempt: job.attemptsMade + 1 }, 'Job failed');
 
     throw error; // let BullMQ retry
   } finally {
@@ -108,9 +107,9 @@ try {
      WHERE id = $1 AND (status IN ('PENDING', 'FAILED')
        OR (status = 'RUNNING' AND (locked_until IS NULL OR locked_until < NOW())))`,
     [jobId]);
-  if (rowCount) console.log('Marked DEAD:', jobId);
+  if (rowCount) jobLogger(job).warn('Marked DEAD');
 
 } catch (e) {
-  console.error("Final failure update error:", e.message);
+  jobLogger(job).error({ err: e }, 'Final failure update error');
 }
 }
