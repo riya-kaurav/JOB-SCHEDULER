@@ -1,3 +1,4 @@
+import { runWithTimeout } from './timeout.js';
 import { setInterval, clearInterval } from 'node:timers';
 import { UnrecoverableError, DelayedError } from 'bullmq';
 import pool from '../db/index.js';
@@ -34,7 +35,7 @@ export async function processJob(job, bullToken) {
     if (!handler) {
       throw new UnrecoverableError(`No handler for job type: ${job.name}`);
     }
-    await handler(job);
+    await runWithTimeout(handler, job);
 
     const duration = Date.now() - startTime;
 

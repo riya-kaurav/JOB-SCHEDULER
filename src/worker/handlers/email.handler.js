@@ -1,6 +1,7 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { applyOnce } from '../effects.js';
 
-export const emailHandler = async (job) => {
+export const emailHandler = async (job, { signal } = {}) => {
   console.log("EMAIL JOB STARTED");
   console.log("Data:", job.data);
 
@@ -11,7 +12,7 @@ export const emailHandler = async (job) => {
   }
 
   // simulate work
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await sleep(1000, undefined, { signal });
 
   if (!(await applyOnce(job.data.dbJobId, 'email'))) console.log('Duplicate run: effect skipped');
   console.log("EMAIL JOB DONE");
