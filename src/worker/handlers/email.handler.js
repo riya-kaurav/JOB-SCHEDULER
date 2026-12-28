@@ -1,3 +1,4 @@
+import { applyOnce } from '../effects.js';
 
 export const emailHandler = async (job) => {
   console.log("EMAIL JOB STARTED");
@@ -12,5 +13,6 @@ export const emailHandler = async (job) => {
   // simulate work
   await new Promise((resolve) => setTimeout(resolve, 1000));
 
+  if (!(await applyOnce(job.data.dbJobId, 'email'))) console.log('Duplicate run: effect skipped');
   console.log("EMAIL JOB DONE");
 };
