@@ -1,5 +1,6 @@
 
 import { z } from 'zod';
+import { JOB_TYPES } from '../../worker/handlers/index.js';
 import { enqueueJob , jobQueue } from '../../services/queue.service.js';
 
 const JOB_COLUMNS = `
@@ -16,7 +17,7 @@ const JOB_COLUMNS = `
 // Zod schema
 const createJobSchema = z.object({
   name: z.string().min(1),
-  type: z.string().min(1),
+  type: z.enum(JOB_TYPES),
   payload: z.any().optional(),
   priority: z.number().int().min(1).max(3).optional().default(2),
   scheduled_at: z.string().datetime().optional()
@@ -53,7 +54,8 @@ export async function createJobHandler(request, reply) {
       type,
       payload,
       priority,
-      scheduled_at
+      scheduled_at,
+      tenant_id: tenantId
     });
 
     return reply.code(201).send({
@@ -65,7 +67,7 @@ export async function createJobHandler(request, reply) {
     if (error instanceof z.ZodError) {
       return reply.code(400).send({
         success: false,
-        errors: error.errors
+        errors: error.issues
       });
     }
 

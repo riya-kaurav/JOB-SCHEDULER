@@ -3,15 +3,9 @@ import { Worker } from "bullmq";
 import redis from "../cache/redis.js";
 import pool from "../db/index.js";
 
-import { emailHandler } from "./handlers/email.handler.js";
-import { reportHandler } from "./handlers/report.handler.js";
+import { handlers } from "./handlers/index.js";
 import { claimJob } from "./claim.js";
 import { startScheduler } from "./scheduler.js";
-
-const handlers = {
-  email: emailHandler,
-  report: reportHandler,
-};
 
 const worker = new Worker(
   "jobs",

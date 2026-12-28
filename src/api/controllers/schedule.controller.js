@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { JOB_TYPES } from '../../worker/handlers/index.js';
 import { getNextRunTime } from "../../services/schedule.service.js";
 
 /**
  * CREATE SCHEDULE
  */
 const createScheduleSchema = z.object({
-  job_type: z.string().min(1),
+  job_type: z.enum(JOB_TYPES),
   payload: z.any().optional(),
   cron_expr: z.string().min(1) // ✅ fixed name
 });
@@ -118,7 +119,7 @@ export async function listSchedules(request, reply) {
  * UPDATE SCHEDULE
  */
 const updateScheduleSchema = z.object({
-  job_type: z.string().min(1).optional(),
+  job_type: z.enum(JOB_TYPES).optional(),
   payload: z.any().optional(),
   cron_expr: z.string().min(1).optional(),
   is_active: z.boolean().optional()
