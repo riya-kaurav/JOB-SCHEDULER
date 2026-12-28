@@ -8,7 +8,7 @@ import {
   updateScheduleAfterRun
 } from '../services/schedule.service.js';
 
-async function tick() {
+export async function tick() {
   const client = await pool.connect();
   const jobsToEnqueue = [];
 
@@ -18,10 +18,19 @@ async function tick() {
     const schedules = await loadDueSchedulesForProcessing(client);
 
     for (const schedule of schedules) {
-      const job = await createJobRecord(client, schedule);
-      await updateScheduleAfterRun(client, schedule);
-
-      jobsToEnqueue.push(job);
+      await client.query('SAVEPOINT one_schedule');
+      try {
+        const job = await createJobRecord(client, schedule);
+        await updateScheduleAfterRun(client, schedule);
+        await client.query('RELEASE SAVEPOINT one_schedule');
+        jobsToEnqueue.push(job);
+      } catch (err) {
+        await client.query('ROLLBACK TO SAVEPOINT one_schedule');
+        console.error(`Schedule ${schedule.id} failed:`, err.message);
+        if (err.code === 'BAD_CRON') {
+          await client.query('UPDATE job_schedules SET is_active = false WHERE id = $1', [schedule.id]);
+        }
+      }
     }
 
     await client.query('COMMIT');

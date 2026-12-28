@@ -69,17 +69,7 @@ export async function updateScheduleAfterRun(client, schedule) {
 
     nextRun = interval.next().toDate();
   } catch (err) {
-    // deactivate invalid cron safely inside same txn
-    await client.query(
-      `
-      UPDATE job_schedules
-      SET is_active = false
-      WHERE id = $1
-      `,
-      [schedule.id]
-    );
-
-    throw new Error(`Invalid cron for schedule ${schedule.id}`, { cause: err });
+    throw Object.assign(new Error(`Invalid cron for schedule ${schedule.id}`, { cause: err }), { code: 'BAD_CRON' });
   }
 
   await client.query(
