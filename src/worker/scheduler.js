@@ -45,9 +45,8 @@ async function tick() {
 }
 
 export function startScheduler() {
-  cron.schedule('* * * * *', async () => {
-    await tick();
-  });
-
-  console.log('Scheduler started');
+  let running = Promise.resolve();
+  const task = cron.schedule("* * * * *", () => (running = tick()));
+  console.log("Scheduler started");
+  return async () => { await task.stop(); await running; };
 }
