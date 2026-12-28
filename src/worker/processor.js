@@ -25,9 +25,12 @@ export async function processJob(job, bullToken) {
   const leaseToken = await claimJob(jobId);
   if (!leaseToken) return skipOrDelay(job, jobId, bullToken);
 
-  // Heartbeat: keep the lease while the handler runs
+  // Heartbeat: keep the lease; stop the handler if we lost it
+  const lease = new globalThis.AbortController();
   const heartbeat = setInterval(() => {
-    renewLease(jobId, leaseToken).catch((e) => console.error('Lease renewal failed:', e.message));
+    renewLease(jobId, leaseToken).then((ok) => {
+      if (!ok) lease.abort(new Error('Lease lost'));
+    }).catch((e) => console.error('Lease renewal failed:', e.message));
   }, LEASE_MS / 3);
 
   try {
@@ -35,7 +38,7 @@ export async function processJob(job, bullToken) {
     if (!handler) {
       throw new UnrecoverableError(`No handler for job type: ${job.name}`);
     }
-    await runWithTimeout(handler, job);
+    await runWithTimeout(handler, job, lease.signal);
 
     const duration = Date.now() - startTime;
 
