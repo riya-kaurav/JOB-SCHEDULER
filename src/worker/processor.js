@@ -98,12 +98,12 @@ try {
 
   const jobId = job.data.dbJobId;
 
-  console.log("Marking DEAD:", jobId);
-
-  await pool.query(
-    `UPDATE jobs SET status = $1 WHERE id = $2`,
-    ["DEAD", jobId]
-  );
+  const { rowCount } = await pool.query(
+    `UPDATE jobs SET status = 'DEAD', lock_token = NULL, locked_until = NULL
+     WHERE id = $1 AND (status IN ('PENDING', 'FAILED')
+       OR (status = 'RUNNING' AND (locked_until IS NULL OR locked_until < NOW())))`,
+    [jobId]);
+  if (rowCount) console.log('Marked DEAD:', jobId);
 
 } catch (e) {
   console.error("Final failure update error:", e.message);
