@@ -1,3 +1,4 @@
+import { UnrecoverableError } from 'bullmq';
 import pool from '../db/index.js';
 import { handlers } from './handlers/index.js';
 import { claimJob } from './claim.js';
@@ -6,10 +7,6 @@ export async function processJob(job) {
   console.log("Processing job:", job.name, job.data);
 
   const handler = handlers[job.name];
-  if (!handler) {
-    throw new Error(`No handler for job type: ${job.name}`);
-  }
-
   const jobId = job.data.dbJobId;
   const startTime = Date.now();
 
@@ -17,6 +14,9 @@ export async function processJob(job) {
     // RUNNING
     if (!(await claimJob(jobId))) return; // cancelled: skip
 
+    if (!handler) {
+      throw new UnrecoverableError(`No handler for job type: ${job.name}`);
+    }
     await handler(job);
 
     const duration = Date.now() - startTime;
@@ -71,10 +71,10 @@ export async function processJob(job) {
   }
 }
 
-export async function handleFailed(job) {
+export async function handleFailed(job, err) {
 try {
   //  CRITICAL FIX
-  if (job.attemptsMade < job.opts.attempts) return;
+  if (!(err instanceof UnrecoverableError) && job.attemptsMade < job.opts.attempts) return;
 
   const jobId = job.data.dbJobId;
 
