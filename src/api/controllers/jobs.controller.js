@@ -1,3 +1,4 @@
+import { insertJob } from '../../services/job.service.js';
 
 import { z } from 'zod';
 import { JOB_TYPES } from '../../worker/handlers/index.js';
@@ -27,27 +28,19 @@ const createJobSchema = z.object({
 export async function createJobHandler(request, reply) {
   try {
     const parsed = createJobSchema.parse(request.body);
-    const { name, type, payload, priority, scheduled_at } = parsed;
+    const { type, payload, priority, scheduled_at } = parsed;
 
     const tenantId = request.tenantId;
 
-    const result = await request.server.db.query(
-      `
-      INSERT INTO jobs (name, type, payload, priority, scheduled_at, status, tenant_id)
-      VALUES ($1, $2, $3, $4, $5, 'PENDING', $6)
-      RETURNING ${JOB_COLUMNS}
-      `,
-      [
-        name,
-        type,
-        payload !== undefined ? payload : null,
-        priority,
-        scheduled_at ? new Date(scheduled_at) : null,
-        tenantId
-      ]
-    );
-
-    const job = result.rows[0];
+    const key = request.headers['idempotency-key'] ?? null;
+    if (key !== null && (key.length < 1 || key.length > 255)) {
+      return reply.code(400).send({ success: false, errors: [{ message: 'Idempotency-Key must be 1-255 characters' }] });
+    }
+    const { job, created, mismatch } = await insertJob(request.server.db, JOB_COLUMNS, parsed, tenantId, key);
+    if (mismatch) {
+      return reply.code(422).send({ success: false, message: 'Idempotency-Key was used with a different request' });
+    }
+    if (!created) return reply.code(200).send({ success: true, data: job });
 
     await enqueueJob({
       id: job.id,
