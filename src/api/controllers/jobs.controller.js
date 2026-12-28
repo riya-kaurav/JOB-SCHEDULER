@@ -315,14 +315,21 @@ export async function retryJobHandler(request, reply) {
     }
 
 
-    // 3. Reset DB
-    await request.server.db.query(
+    // 3. Reset DB: only one caller can move DEAD -> PENDING
+    const reset = await request.server.db.query(
       `UPDATE jobs
        SET status = 'PENDING',
            retry_count = 0
-       WHERE id = $1`,
-      [id]
+       WHERE id = $1 AND tenant_id = $2 AND status = 'DEAD'`,
+      [id, tenantId]
     );
+
+    if (reset.rowCount === 0) {
+      return reply.code(400).send({
+        success: false,
+        message: "Only DEAD jobs can be retried"
+      });
+    }
 
     //  4. REMOVE EXISTING BULLMQ JOB (CRITICAL FIX)
     const existingJob = await jobQueue.getJob(job.id);

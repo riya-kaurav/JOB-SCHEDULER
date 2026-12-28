@@ -2,7 +2,6 @@ import redis from '../cache/redis.js';
 import pool from '../db/index.js';
 
 export async function rateLimitMiddleware(request, reply) {
-   request.log.warn("Rate limit hit");
   try {
     const tenantId = request.tenantId;
 
@@ -49,6 +48,7 @@ export async function rateLimitMiddleware(request, reply) {
 
     //  Check limit
     if (count > dailyLimit) {
+      request.log.warn({ used: count, limit: dailyLimit }, "Rate limit hit");
       return reply.code(429).send({
         error: 'Daily job limit exceeded',
         limit: dailyLimit,

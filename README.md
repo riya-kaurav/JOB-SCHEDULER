@@ -183,7 +183,8 @@ node src/server.js
 
 ### 7. Start the worker (separate terminal)
 
-```bash
+```bashcat src/app.js src/db/index.js
+ls *compose* docker/
 node src/worker/worker.js
 ```
 
