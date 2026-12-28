@@ -31,3 +31,20 @@ test('admin can retry', async () => {
   await pool.query(`UPDATE jobs SET status = 'DEAD' WHERE id = $1`, [jobId]);
   expect((await retry(admin)).status).toBe(200);
 });
+
+test('parallel retries: only one succeeds', async () => {
+  await pool.query(`UPDATE jobs SET status = 'DEAD' WHERE id = $1`, [jobId]);
+  const lock = await pool.connect();
+  let pending;
+  try {
+    await lock.query('BEGIN');
+    await lock.query('SELECT 1 FROM jobs WHERE id = $1 FOR UPDATE', [jobId]);
+    pending = Promise.all(Array.from({ length: 5 }, () => retry(admin)));
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 500));
+  } finally {
+    await lock.query('COMMIT');
+    lock.release();
+  }
+  const statuses = (await pending).map((r) => r.status).sort();
+  expect(statuses).toEqual([200, 400, 400, 400, 400]);
+});
