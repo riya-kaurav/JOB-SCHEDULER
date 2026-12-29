@@ -23,6 +23,9 @@ export async function processJob(job, bullToken) {
   const handler = handlers[job.name];
   const jobId = job.data.dbJobId;
   const startTime = Date.now();
+  // first attempt only: later ones would include backoff
+  const waitMs = job.attemptsMade === 0 && job.timestamp
+    ? Math.max(0, startTime - job.timestamp - (job.opts?.delay ?? 0)) : null;
 
   const leaseToken = await claimJob(jobId);
   if (!leaseToken) return skipOrDelay(job, jobId, bullToken);
@@ -47,9 +50,9 @@ export async function processJob(job, bullToken) {
     // SUCCESS LOG
     await pool.query(
       `INSERT INTO job_executions 
-      (job_id, attempt, status, duration_ms) 
-      VALUES ($1, $2, $3, $4)`,
-      [jobId, job.attemptsMade + 1, "success", duration]
+      (job_id, attempt, status, duration_ms, wait_ms)
+      VALUES ($1, $2, $3, $4, $5)`,
+      [jobId, job.attemptsMade + 1, "success", duration, waitMs]
     );
 
     // COMPLETED
@@ -66,14 +69,15 @@ export async function processJob(job, bullToken) {
     // FAILURE LOG
     await pool.query(
       `INSERT INTO job_executions 
-      (job_id, attempt, status, error, duration_ms) 
-      VALUES ($1, $2, $3, $4, $5)`,
+      (job_id, attempt, status, error, duration_ms, wait_ms)
+      VALUES ($1, $2, $3, $4, $5, $6)`,
       [
         jobId,
         job.attemptsMade + 1,
         "failed",
         error.message,
         duration,
+        waitMs,
       ]
     );
 

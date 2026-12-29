@@ -8,6 +8,7 @@ import { metricsAuth } from './middlewares/metrics.middleware.js';
 import crypto from 'crypto';
 import  redis from './cache/redis.js';
 import jobsRoutes from './api/routes/jobs.routes.js';
+import { getTenantStats } from './services/metrics.service.js';
 import pool from './db/index.js'
 import schedulesRoutes from './api/routes/schedule.routes.js';
 import {jobQueue} from './services/queue.service.js';
@@ -95,13 +96,14 @@ fastify.get('/health', async (request, reply) => {
 // Metrics endpoint for monitoring
 fastify.get('/metrics', { onRequest: metricsAuth }, async (request, reply) => {
   try {
-    const [dbResult, queueCounts] = await Promise.all([
+    const [dbResult, queueCounts, tenantStats] = await Promise.all([
       pool.query(`
         SELECT status, COUNT(*) AS count
         FROM jobs
         GROUP BY status
       `),
-      jobQueue.getJobCounts('waiting', 'active', 'delayed')
+      jobQueue.getJobCounts('waiting', 'prioritized', 'active', 'delayed'),
+      getTenantStats()
     ]);
 
     // Default structure
@@ -120,11 +122,12 @@ fastify.get('/metrics', { onRequest: metricsAuth }, async (request, reply) => {
     }
 
     const response = {
+      last_hour_by_tenant: tenantStats,
       jobs: {
         by_status: byStatus
       },
       queue: {
-        waiting: queueCounts.waiting || 0,
+        waiting: (queueCounts.waiting || 0) + (queueCounts.prioritized || 0),
         active: queueCounts.active || 0,
         delayed: queueCounts.delayed || 0
       }
