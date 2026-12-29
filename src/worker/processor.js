@@ -1,3 +1,4 @@
+import { jobLogger } from '../utils/job-logger.js';
 import { runWithTimeout } from './timeout.js';
 import { setInterval, clearInterval } from 'node:timers';
 import { UnrecoverableError, DelayedError } from 'bullmq';
@@ -16,18 +17,25 @@ async function skipOrDelay(job, jobId, bullToken) {
 }
 
 export async function processJob(job, bullToken) {
-  console.log("Processing job:", job.name, job.data);
+  const log = jobLogger(job);
+  log.info({ type: job.name }, 'Processing job');
 
   const handler = handlers[job.name];
   const jobId = job.data.dbJobId;
   const startTime = Date.now();
+  // first attempt only: later ones would include backoff
+  const waitMs = job.attemptsMade === 0 && job.timestamp
+    ? Math.max(0, startTime - job.timestamp - (job.opts?.delay ?? 0)) : null;
 
   const leaseToken = await claimJob(jobId);
   if (!leaseToken) return skipOrDelay(job, jobId, bullToken);
 
-  // Heartbeat: keep the lease while the handler runs
+  // Heartbeat: keep the lease; stop the handler if we lost it
+  const lease = new globalThis.AbortController();
   const heartbeat = setInterval(() => {
-    renewLease(jobId, leaseToken).catch((e) => console.error('Lease renewal failed:', e.message));
+    renewLease(jobId, leaseToken).then((ok) => {
+      if (!ok) lease.abort(new Error('Lease lost'));
+    }).catch((e) => log.error({ err: e }, 'Lease renewal failed'));
   }, LEASE_MS / 3);
 
   try {
@@ -35,16 +43,16 @@ export async function processJob(job, bullToken) {
     if (!handler) {
       throw new UnrecoverableError(`No handler for job type: ${job.name}`);
     }
-    await runWithTimeout(handler, job);
+    await runWithTimeout(handler, job, lease.signal);
 
     const duration = Date.now() - startTime;
 
     // SUCCESS LOG
     await pool.query(
       `INSERT INTO job_executions 
-      (job_id, attempt, status, duration_ms) 
-      VALUES ($1, $2, $3, $4)`,
-      [jobId, job.attemptsMade + 1, "success", duration]
+      (job_id, attempt, status, duration_ms, wait_ms)
+      VALUES ($1, $2, $3, $4, $5)`,
+      [jobId, job.attemptsMade + 1, "success", duration, waitMs]
     );
 
     // COMPLETED
@@ -61,29 +69,29 @@ export async function processJob(job, bullToken) {
     // FAILURE LOG
     await pool.query(
       `INSERT INTO job_executions 
-      (job_id, attempt, status, error, duration_ms) 
-      VALUES ($1, $2, $3, $4, $5)`,
+      (job_id, attempt, status, error, duration_ms, wait_ms)
+      VALUES ($1, $2, $3, $4, $5, $6)`,
       [
         jobId,
         job.attemptsMade + 1,
         "failed",
         error.message,
         duration,
+        waitMs,
       ]
     );
 
-    // TEMP FAILED
+    // DEAD if no retry is left, written while we still hold the lease
+    const final = error instanceof UnrecoverableError
+      || job.attemptsMade + 1 >= job.opts?.attempts;
     await pool.query(
       `UPDATE jobs 
        SET retry_count = retry_count + 1, status = $1, locked_until = NULL, lock_token = NULL 
        WHERE id = $2 AND lock_token = $3`,
-      ["FAILED", jobId, leaseToken]
+      [final ? "DEAD" : "FAILED", jobId, leaseToken]
     );
 
-    console.error(
-      `Job ${jobId} failed (attempt ${job.attemptsMade + 1}):`,
-      error.message
-    );
+    log.error({ err: error, attempt: job.attemptsMade + 1 }, 'Job failed');
 
     throw error; // let BullMQ retry
   } finally {
@@ -98,14 +106,14 @@ try {
 
   const jobId = job.data.dbJobId;
 
-  console.log("Marking DEAD:", jobId);
-
-  await pool.query(
-    `UPDATE jobs SET status = $1 WHERE id = $2`,
-    ["DEAD", jobId]
-  );
+  const { rowCount } = await pool.query(
+    `UPDATE jobs SET status = 'DEAD', lock_token = NULL, locked_until = NULL
+     WHERE id = $1 AND (status IN ('PENDING', 'FAILED')
+       OR (status = 'RUNNING' AND (locked_until IS NULL OR locked_until < NOW())))`,
+    [jobId]);
+  if (rowCount) jobLogger(job).warn('Marked DEAD');
 
 } catch (e) {
-  console.error("Final failure update error:", e.message);
+  jobLogger(job).error({ err: e }, 'Final failure update error');
 }
 }
