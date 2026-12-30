@@ -69,12 +69,15 @@ fastify.register(fastifyJwt, {
   transform: jsonSchemaTransform,  // <-- this line is the key addition
 });
 
-fastify.register(swaggerUi, {
+// the UI is off in production unless asked for
+if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_DOCS === 'true') {
+  fastify.register(swaggerUi, {
   routePrefix: '/docs',
   uiConfig: {
     docExpansion: 'list'
   }
 });
+}
 
 // every secured route can answer 401
 fastify.addHook('onRoute', ({ schema }) => {
