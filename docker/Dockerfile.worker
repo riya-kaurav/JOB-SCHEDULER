@@ -6,7 +6,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 
 # install dependencies
-RUN npm ci
+RUN npm ci --omit=dev
 
 # copy rest of the source code
 COPY . .
@@ -26,4 +26,6 @@ COPY --from=builder /app/package.json ./package.json
 ENV NODE_ENV=production
 
 # start the app
+USER node
+
 CMD ["node", "src/worker/worker.js"]
