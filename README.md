@@ -187,7 +187,7 @@ node src/server.js
 ls *compose* docker/
 node src/worker/worker.js
 ```
-
+![alt text](image.png)
 
 ### Full stack via Docker
 
