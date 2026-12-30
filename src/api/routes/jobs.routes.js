@@ -48,6 +48,10 @@ async function jobsRoutes(fastify, _options) {
     schema: {
       tags: ['Jobs'],
       summary: 'Create a new job',
+      headers: z.looseObject({
+        'idempotency-key': z.string().optional()
+          .describe('1-255 chars. Repeating a request with the same key returns the same job'),
+      }),
       security: securitySchemes,
       body: z.object({
         name: z.string().min(1),
@@ -61,6 +65,7 @@ async function jobsRoutes(fastify, _options) {
         200: z.object({ success: z.literal(true), data: jobSchema }),
         422: z.object({ success: z.literal(false), message: z.string() }),
         400: z.object({ success: z.literal(false), errors: z.array(z.any()) }),
+        429: z.looseObject({ error: z.string() }),
         500: errorResponse,
       },
     },

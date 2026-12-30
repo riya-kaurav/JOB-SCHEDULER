@@ -1,6 +1,7 @@
 import 'dotenv/config';
 
 import Fastify from 'fastify';
+import { z } from 'zod';
 import authRoutes from './api/routes/auth.routes.js';
 import fastifyJwt from '@fastify/jwt';
 import logger from './utils/logger.js';
@@ -176,6 +177,12 @@ fastify.register(swaggerUi, {
   uiConfig: {
     docExpansion: 'list'
   }
+});
+
+// every secured route can answer 401
+fastify.addHook('onRoute', ({ schema }) => {
+  if (!schema?.security) return;
+  schema.response = { 401: z.looseObject({}), ...schema.response };
 });
 
 fastify.register(authRoutes, { prefix: '/api/v1/auth' });
