@@ -3,7 +3,7 @@ import { check } from 'k6';
 const BASE = 'http://localhost:3000/api/v1';
 const json = { 'Content-Type': 'application/json' };
 export const options = {
-  scenarios: { create: { executor: 'shared-iterations', vus: 20, iterations: 600 } },
+  scenarios: { create: { executor: 'shared-iterations', vus: Math.min(20, Number(__ENV.ITER || 600)), iterations: Number(__ENV.ITER || 600) } },
   summaryTrendStats: ['avg', 'p(95)', 'p(99)', 'max'],
 };
 export function setup() {

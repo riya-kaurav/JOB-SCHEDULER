@@ -1,3 +1,4 @@
+import logger from '../utils/logger.js';
 import pool from '../db/index.js';
 import { jobQueue, enqueueJob } from './queue.service.js';
 
@@ -32,7 +33,7 @@ export async function reconcileJobs({ graceMs = 60_000, batch = 100 } = {}) {
       [lastId, graceMs, batch]);
 
     for (const row of rows) {
-      await reconcileOne(row).catch((e) => console.error(`Reconcile ${row.id}:`, e.message));
+      await reconcileOne(row).catch((e) => logger.error({ err: e, jobId: row.id, tenantId: row.tenant_id }, 'Reconcile failed'));
     }
     if (rows.length < batch) return;
     lastId = rows.at(-1).id;

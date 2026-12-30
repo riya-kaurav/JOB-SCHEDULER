@@ -1,3 +1,4 @@
+import logger from '../utils/logger.js';
 import cron from 'node-cron';
 import pool from '../db/index.js';
 import { enqueueJob } from '../services/queue.service.js';
@@ -26,7 +27,7 @@ export async function tick() {
         jobsToEnqueue.push(job);
       } catch (err) {
         await client.query('ROLLBACK TO SAVEPOINT one_schedule');
-        console.error(`Schedule ${schedule.id} failed:`, err.message);
+        logger.error({ err, scheduleId: schedule.id, tenantId: schedule.tenant_id }, 'Schedule failed');
         if (err.code === 'BAD_CRON') {
           await client.query('UPDATE job_schedules SET is_active = false WHERE id = $1', [schedule.id]);
         }
@@ -36,7 +37,7 @@ export async function tick() {
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('Scheduler tick failed:', err.message);
+    logger.error({ err }, 'Scheduler tick failed');
     return;
   } finally {
     client.release();
@@ -47,7 +48,7 @@ export async function tick() {
     try {
       await enqueueJob(job);
     } catch (err) {
-      console.error(`Enqueue failed for job ${job.id}:`, err.message);
+      logger.error({ err, jobId: job.id, tenantId: job.tenant_id }, 'Enqueue failed');
       // safe to retry later if needed
     }
   }
@@ -56,6 +57,6 @@ export async function tick() {
 export function startScheduler() {
   let running = Promise.resolve();
   const task = cron.schedule("* * * * *", () => (running = tick()));
-  console.log("Scheduler started");
+  logger.info('Scheduler started');
   return async () => { await task.stop(); await running; };
 }

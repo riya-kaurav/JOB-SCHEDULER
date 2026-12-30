@@ -1,3 +1,4 @@
+import logger from '../../utils/logger.js';
 import { z } from 'zod';
 import bcrypt from 'bcrypt';
 import pool  from '../../db/index.js';
@@ -73,7 +74,7 @@ export async function registerHandler(request, reply) {
       });
     }
 
-    console.error(err);
+    logger.error({ err: err });
 
     return reply.status(400).send({
       error: err.message,
@@ -141,7 +142,7 @@ export async function loginHandler(request , reply) {
         });
       }
 
-      console.error(error);
+      logger.error({ err: error });
 
       return reply.status(400).send({
         error: error.message,
@@ -191,7 +192,7 @@ export async function createApiKey(request, reply) {
     });
 
   } catch (error) {
-    console.error(error);
+    logger.error({ err: error });
 
     return reply.status(500).send({
       error: 'Failed to create API key'
