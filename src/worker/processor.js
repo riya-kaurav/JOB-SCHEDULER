@@ -108,7 +108,7 @@ try {
 
   const { rowCount } = await pool.query(
     `UPDATE jobs SET status = 'DEAD', lock_token = NULL, locked_until = NULL
-     WHERE id = $1 AND (status IN ('PENDING', 'FAILED')
+     WHERE id = $1 AND (status = 'FAILED'
        OR (status = 'RUNNING' AND (locked_until IS NULL OR locked_until < NOW())))`,
     [jobId]);
   if (rowCount) jobLogger(job).warn('Marked DEAD');
