@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import logger from '../utils/logger.js';
 import { setTimeout } from 'node:timers';
 import { Worker } from 'bullmq';
 import redis from '../cache/redis.js';
@@ -17,7 +18,7 @@ let closing = false;
 async function shutdown(signal) {
   if (closing) return;
   closing = true;
-  console.log(`${signal}: draining`);
+  logger.info({ signal }, 'Draining');
   setTimeout(() => process.exit(1), 25_000).unref(); // never hang forever
   try {
     // worker.close() stops taking jobs and waits for active ones
@@ -27,10 +28,10 @@ async function shutdown(signal) {
     await pool.end();
     process.exit(0);
   } catch (e) {
-    console.error('Shutdown failed:', e.message);
+    logger.error({ err: e }, 'Shutdown failed');
     process.exit(1);
   }
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
-console.log('Worker running...');
+logger.info('Worker running');
