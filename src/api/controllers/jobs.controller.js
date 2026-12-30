@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { insertJob } from '../../services/job.service.js';
 
 import { z } from 'zod';
@@ -333,8 +334,18 @@ export async function retryJobHandler(request, reply) {
 
     //  4. REMOVE EXISTING BULLMQ JOB (CRITICAL FIX)
     const existingJob = await jobQueue.getJob(job.id);
-    if (existingJob) {
-      await existingJob.remove();
+    // the old entry can stay locked for a moment after the job turns DEAD
+    for (let i = 1; existingJob; i++) {
+      try {
+        await existingJob.remove();
+        break;
+      } catch (err) {
+        if (i === 5) {
+          request.log.warn({ err, jobId: id }, 'Queue entry locked; reconciler will enqueue');
+          break;
+        }
+        await sleep(100);
+      }
     }
 
     // 5. Re-enqueue
