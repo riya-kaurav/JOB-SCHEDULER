@@ -1,1 +1,1 @@
-ALTER TABLE job_executions ADD COLUMN wait_ms INT;
+ALTER TABLE job_executions ADD COLUMN IF NOT EXISTS wait_ms INT;
