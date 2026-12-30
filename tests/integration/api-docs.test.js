@@ -18,3 +18,11 @@ test('401 body is not stripped', async () => {
   expect(res.status).toBe(401);
   expect(Object.keys(res.body).length).toBeGreaterThan(0);
 });
+
+test('health and metrics are documented and health still works', async () => {
+  const { paths } = app.swagger();
+  expect(Object.keys(paths['/health'].get.responses)).toEqual(expect.arrayContaining(['200', '503']));
+  expect(paths['/metrics'].get.security).toEqual([{ metricsToken: [] }]);
+  const res = await request(app.server).get('/health');
+  expect(res.body.services.database.status).toBe('ok');
+});

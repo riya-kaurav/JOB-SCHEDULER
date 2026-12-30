@@ -46,8 +46,48 @@ fastify.setErrorHandler((error, request, reply) => {
   return reply.code(status).send({ success: false, errors });
 });
 
+fastify.register(fastifyJwt, {
+  secret: process.env.JWT_SECRET,
+});
+
+
+ fastify.register(swagger, {
+  openapi: {
+    info: {
+      title: 'Distributed Job Scheduler',
+      description: 'Multi-tenant distributed job scheduling system',
+      version: '1.0.0',
+    },
+    components: {
+      securitySchemes: {
+        bearerAuth: { type: 'http', scheme: 'bearer' },
+        metricsToken: { type: 'http', scheme: 'bearer' },
+        apiKey: { type: 'apiKey', in: 'header', name: 'x-api-key' },
+      },
+    },
+  },
+  transform: jsonSchemaTransform,  // <-- this line is the key addition
+});
+
+fastify.register(swaggerUi, {
+  routePrefix: '/docs',
+  uiConfig: {
+    docExpansion: 'list'
+  }
+});
+
+// every secured route can answer 401
+fastify.addHook('onRoute', ({ schema }) => {
+  if (!schema?.security) return;
+  schema.response = { 401: z.looseObject({}), ...schema.response };
+});
+
+// registered after swagger, so these appear in the spec
+fastify.register(async (fastify) => {
 // Health check end point with detailed service status
-fastify.get('/health', async (request, reply) => {
+const any = z.looseObject({});
+fastify.get('/health', { schema: { tags: ['Ops'], summary: 'Database and Redis status',
+  response: { 200: any, 503: any } } }, async (request, reply) => {
   const services = {
     database: { status: 'ok' },
     redis: { status: 'ok' }
@@ -95,7 +135,9 @@ fastify.get('/health', async (request, reply) => {
 });
 
 // Metrics endpoint for monitoring
-fastify.get('/metrics', { onRequest: metricsAuth }, async (request, reply) => {
+fastify.get('/metrics', { onRequest: metricsAuth, schema: {
+  tags: ['Ops'], summary: 'Queue and per-tenant stats (operator token)',
+  security: [{ metricsToken: [] }], response: { 200: any, 500: any } } }, async (request, reply) => {
   try {
     const [dbResult, queueCounts, tenantStats] = await Promise.all([
       pool.query(`
@@ -148,41 +190,6 @@ fastify.get('/metrics', { onRequest: metricsAuth }, async (request, reply) => {
     });
   }
 });
-
-
-fastify.register(fastifyJwt, {
-  secret: process.env.JWT_SECRET,
-});
-
-
- fastify.register(swagger, {
-  openapi: {
-    info: {
-      title: 'Distributed Job Scheduler',
-      description: 'Multi-tenant distributed job scheduling system',
-      version: '1.0.0',
-    },
-    components: {
-      securitySchemes: {
-        bearerAuth: { type: 'http', scheme: 'bearer' },
-        apiKey: { type: 'apiKey', in: 'header', name: 'x-api-key' },
-      },
-    },
-  },
-  transform: jsonSchemaTransform,  // <-- this line is the key addition
-});
-
-fastify.register(swaggerUi, {
-  routePrefix: '/docs',
-  uiConfig: {
-    docExpansion: 'list'
-  }
-});
-
-// every secured route can answer 401
-fastify.addHook('onRoute', ({ schema }) => {
-  if (!schema?.security) return;
-  schema.response = { 401: z.looseObject({}), ...schema.response };
 });
 
 fastify.register(authRoutes, { prefix: '/api/v1/auth' });
