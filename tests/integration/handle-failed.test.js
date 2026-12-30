@@ -40,3 +40,6 @@ test('still marks a FAILED job DEAD', async () => {
 test('marks RUNNING with an expired lease DEAD', async () => {
   expect(await finalFailure('RUNNING', -30)).toBe('DEAD');
 });
+test('a late failed event does not kill a retried (PENDING) job', async () => {
+  expect(await finalFailure('PENDING')).toBe('PENDING');
+});

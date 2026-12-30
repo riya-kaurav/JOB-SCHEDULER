@@ -35,4 +35,5 @@ logs/
 .cache/
 .parcel-cache
 .next/
-out/
+out/.env.prod
+.env.prod
